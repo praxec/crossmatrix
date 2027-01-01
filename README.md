@@ -185,7 +185,7 @@ or LLM confirms the cell with an ordinary `observe`.
 ```sh
 cargo build --release --features jev,rig
 export CROSSMATRIX_ASSIST=jev,rig            # explicit opt-in (or `all`)
-export TYPESAFE_JEV_API_KEY=...              # or OPENROUTER_API_KEY (also used by rig)
+export TYPESAFE_JEV_API_KEY=...              # required for the Jev assist
 ```
 
 | Query | Feature | What it does |
@@ -196,10 +196,9 @@ export TYPESAFE_JEV_API_KEY=...              # or OPENROUTER_API_KEY (also used 
 | `assist.members {dimensionId, sourceText, sourceUri?}` | `rig` | Proposes new members from supplied text (README, interview notes, a competitor page), each with a verbatim excerpt and its character span. Never adds them; each comes with a ready `member.propose` payload. |
 | `assist.narrative {relationId?}` / `report {narrative: true}` | `rig` | A short narrative of `analyze.findings` for the report. |
 
-Configuration: Jev uses `https://api.typesafe.ai` with `jev-latest` when
-`TYPESAFE_JEV_API_KEY` is set, otherwise OpenRouter with `~typesafe/jev-latest`;
-override with `CROSSMATRIX_JEV_BASE_URL`, `CROSSMATRIX_JEV_MODEL` and
-`CROSSMATRIX_JEV_TIMEOUT_SECS`. Rig uses OpenRouter with `CROSSMATRIX_RIG_MODEL`
+Jev uses `jev-1.16.0` directly at `https://api.typesafe.ai` with
+`TYPESAFE_JEV_API_KEY`. Set `CROSSMATRIX_JEV_BASE_URL` to the TypeSafe US origin
+when required and use `CROSSMATRIX_JEV_TIMEOUT_SECS` to adjust the timeout. Rig uses OpenRouter with `CROSSMATRIX_RIG_MODEL`
 (default `openai/gpt-5-mini`) and `CROSSMATRIX_RIG_TIMEOUT_SECS`. Calls are
 bounded (timeout, cells per call, token budget) and every response reports
 `usage`. Without the feature, opt-in or key, the query returns

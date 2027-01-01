@@ -43,7 +43,7 @@ fn typesafe_default_endpoint_is_systemone() {
 }
 
 #[test]
-fn typesafe_default_model_is_jev_latest() {
+fn typesafe_default_model_is_pinned() {
     let lookup = lookup_from(&[
         ("CROSSMATRIX_ASSIST", "jev"),
         ("TYPESAFE_JEV_API_KEY", "sk-x"),
@@ -51,31 +51,28 @@ fn typesafe_default_model_is_jev_latest() {
 
     let config = JevConfig::from_lookup(&lookup).expect("typesafe config");
 
-    assert_eq!(config.model, "jev-latest");
+    assert_eq!(config.model, "jev-1.16.0");
 }
 
 #[test]
-fn openrouter_default_endpoint_is_openrouter_systemone() {
+fn openrouter_key_does_not_enable_jev() {
     let lookup = lookup_from(&[
         ("CROSSMATRIX_ASSIST", "jev"),
         ("OPENROUTER_API_KEY", "sk-or"),
     ]);
-
-    let config = JevConfig::from_lookup(&lookup).expect("openrouter config");
-
-    assert_eq!(config.endpoint, "https://openrouter.ai/api/v1/systemone");
+    let err = JevConfig::from_lookup(&lookup).expect_err("Jev requires a direct key");
+    assert_eq!(err.reason, UnavailableReason::NoKey);
 }
 
 #[test]
-fn openrouter_default_model_uses_openrouter_namespace() {
+fn jev_refuses_the_openrouter_origin() {
     let lookup = lookup_from(&[
         ("CROSSMATRIX_ASSIST", "jev"),
-        ("OPENROUTER_API_KEY", "sk-or"),
+        ("TYPESAFE_JEV_API_KEY", "sk-ts"),
+        ("CROSSMATRIX_JEV_BASE_URL", "https://openrouter.ai/api"),
     ]);
-
-    let config = JevConfig::from_lookup(&lookup).expect("openrouter config");
-
-    assert_eq!(config.model, "~typesafe/jev-latest");
+    let err = JevConfig::from_lookup(&lookup).expect_err("Jev requires a direct origin");
+    assert_eq!(err.reason, UnavailableReason::BadConfig);
 }
 
 #[test]

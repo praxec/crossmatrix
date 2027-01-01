@@ -23,9 +23,7 @@ pub const MAX_QUESTIONS_PER_CALL: usize = 50;
 pub const MAX_CHOICE_OPTIONS: usize = 255;
 
 const TYPESAFE_BASE: &str = "https://api.typesafe.ai";
-const TYPESAFE_MODEL: &str = "jev-latest";
-const OPENROUTER_BASE: &str = "https://openrouter.ai/api";
-const OPENROUTER_MODEL: &str = "~typesafe/jev-latest";
+const TYPESAFE_MODEL: &str = "jev-1.16.0";
 const DEFAULT_TIMEOUT_SECS: u64 = 30;
 
 /// One question in a [`JevRequest`], tagged by `type` in lowercase.
@@ -188,7 +186,6 @@ fn decode_reply(
 #[serde(rename_all = "snake_case")]
 pub enum JevProvider {
     Typesafe,
-    Openrouter,
 }
 
 /// A credential that never prints itself. No `Display` and no `Serialize`
@@ -235,50 +232,29 @@ impl JevConfig {
             ));
         }
 
-        let (provider, default_base, default_model, key) =
-            match non_blank(lookup("TYPESAFE_JEV_API_KEY")) {
-                Some(key) => (JevProvider::Typesafe, TYPESAFE_BASE, TYPESAFE_MODEL, key),
-                None => match non_blank(lookup("OPENROUTER_API_KEY")) {
-                    Some(key) => (
-                        JevProvider::Openrouter,
-                        OPENROUTER_BASE,
-                        OPENROUTER_MODEL,
-                        key,
-                    ),
-                    None => {
-                        return Err(AssistUnavailable::new(
-                            UnavailableReason::NoKey,
-                            "neither TYPESAFE_JEV_API_KEY nor OPENROUTER_API_KEY is set",
-                        ));
-                    }
-                },
-            };
+        let key = non_blank(lookup("TYPESAFE_JEV_API_KEY")).ok_or_else(|| {
+            AssistUnavailable::new(UnavailableReason::NoKey, "TYPESAFE_JEV_API_KEY is not set")
+        })?;
 
         let base = match non_blank(lookup("CROSSMATRIX_JEV_BASE_URL")) {
             Some(value) => {
                 if !valid_base(&value) {
                     return Err(AssistUnavailable::new(
                         UnavailableReason::BadConfig,
-                        "CROSSMATRIX_JEV_BASE_URL must be https:// or loopback http://",
+                        "CROSSMATRIX_JEV_BASE_URL must be a direct TypeSafe HTTPS origin or loopback HTTP",
                     ));
                 }
                 value
             }
-            None => default_base.to_string(),
+            None => TYPESAFE_BASE.to_owned(),
         };
 
-        let model = match non_blank(lookup("CROSSMATRIX_JEV_MODEL")) {
-            Some(value) => {
-                if !valid_model(&value) {
-                    return Err(AssistUnavailable::new(
-                        UnavailableReason::BadConfig,
-                        "CROSSMATRIX_JEV_MODEL must be 1..=128 of [A-Za-z0-9._:/~-]",
-                    ));
-                }
-                value
-            }
-            None => default_model.to_string(),
-        };
+        if non_blank(lookup("CROSSMATRIX_JEV_MODEL")).is_some_and(|model| model != TYPESAFE_MODEL) {
+            return Err(AssistUnavailable::new(
+                UnavailableReason::BadConfig,
+                "CROSSMATRIX_JEV_MODEL must be jev-1.16.0",
+            ));
+        }
 
         let timeout = match non_blank(lookup("CROSSMATRIX_JEV_TIMEOUT_SECS")) {
             Some(value) => match value.parse::<u64>() {
@@ -297,10 +273,10 @@ impl JevConfig {
 
         Ok(JevConfig {
             endpoint,
-            model,
+            model: TYPESAFE_MODEL.to_owned(),
             key: ApiKey::new(key),
             timeout,
-            provider,
+            provider: JevProvider::Typesafe,
         })
     }
 
@@ -315,23 +291,22 @@ fn non_blank(value: Option<String>) -> Option<String> {
 }
 
 fn valid_base(base: &str) -> bool {
-    if base.starts_with("https://") {
-        return true;
+    let Ok(url) = reqwest::Url::parse(base) else {
+        return false;
+    };
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/"
+    {
+        return false;
     }
-    ["http://127.0.0.1", "http://localhost"]
-        .iter()
-        .any(|prefix| match base.strip_prefix(prefix) {
-            Some(rest) => rest.is_empty() || rest.starts_with(':') || rest.starts_with('/'),
-            None => false,
-        })
-}
-
-fn valid_model(model: &str) -> bool {
-    let length = model.chars().count();
-    (1..=128).contains(&length)
-        && model
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._:/~-".contains(c))
+    matches!(
+        (url.scheme(), url.host_str()),
+        ("https", Some("api.typesafe.ai" | "api.us.typesafe.ai"))
+            | ("http", Some("127.0.0.1" | "localhost" | "[::1]"))
+    )
 }
 
 fn excerpt(text: &str, max_chars: usize) -> String {
@@ -360,6 +335,7 @@ impl HttpJudge {
     /// single reused client.
     pub fn new(config: JevConfig) -> Self {
         let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .build()
             .unwrap_or_default();
