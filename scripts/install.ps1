@@ -129,7 +129,7 @@ try {
   } finally { $zip.Dispose() }
 
   $extractDir = Join-Path $work 'extract'
-  Expand-Archive -Path $archivePath -DestinationPath $extractDir -Force
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($archivePath, $extractDir)
   $src = Get-ChildItem -Path $extractDir -Recurse -File -Filter "${Bin}.exe" | Select-Object -First 1
   if (-not $src) { Write-Die "binary '${Bin}.exe' not found inside $Asset" }
 
